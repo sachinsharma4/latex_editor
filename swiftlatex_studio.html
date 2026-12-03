@@ -40,7 +40,7 @@
 
   <!-- PDF.js for client-side PDF rendering -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
-
+<script src"./pdfTexengine.js"/>
   <style>
     /* Custom scrollbar & editor alignment rules */
     * {
@@ -88,53 +88,6 @@
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col h-full select-none">
-
-  <!-- ===================================================================== -->
-  <!-- STRICT PRE-BOOT SWIFTLATEX INITIALIZATION GATE                        -->
-  <!-- ===================================================================== -->
-  <div id="boot-gate" class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-5 text-center">
-    <div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-slate-800 p-6 sm:p-8 shadow-2xl">
-      <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold shadow-lg shadow-indigo-500/25 mx-auto mb-5">
-        <span class="font-mono text-xl tracking-tighter">\TeX</span>
-      </div>
-
-      <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
-        Initializing SwiftLaTeX TeX Engine &amp; WebAssembly...
-      </h1>
-      <p id="boot-status-text" class="text-xs sm:text-sm text-slate-400 mt-2">
-        Fetching PdfTeXEngine &amp; WebAssembly worker from CDN...
-      </p>
-
-      <!-- Boot Spinner & Progress Steps -->
-      <div id="boot-spinner-box" class="mt-6 flex flex-col items-center">
-        <div class="w-10 h-10 border-4 border-indigo-500/25 border-t-indigo-400 rounded-full animate-spin-fast"></div>
-        <div class="mt-5 w-full space-y-2 text-left text-xs font-mono bg-slate-950/90 border border-slate-800/80 rounded-xl p-3.5">
-          <div id="step-fetch" class="flex items-center gap-2 text-indigo-400">
-            <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
-            <span>1. Download SwiftLaTeX JS &amp; WASM worker</span>
-          </div>
-          <div id="step-wasm" class="flex items-center gap-2 text-slate-500">
-            <span class="w-2 h-2 rounded-full bg-slate-700"></span>
-            <span>2. Instantiate pdfTeX WebAssembly runtime</span>
-          </div>
-          <div id="step-verify" class="flex items-center gap-2 text-slate-500">
-            <span class="w-2 h-2 rounded-full bg-slate-700"></span>
-            <span>3. Verify genuine TeX typesetting pipeline</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Boot Error / Diagnostics Box (Shown only if CDN/WASM fails) -->
-      <div id="boot-error-box" class="hidden mt-5 text-left">
-        <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-mono break-words max-h-36 overflow-auto" id="boot-error-detail">
-          Failed to initialize SwiftLaTeX WebAssembly engine.
-        </div>
-        <button id="btn-retry-boot" type="button" class="mt-4 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-indigo-600/25 transition">
-          Retry Engine Initialization
-        </button>
-      </div>
-    </div>
-  </div>
 
   <!-- ===================================================================== -->
   <!-- TOP APP HEADER                                                        -->
@@ -898,9 +851,9 @@ This section is dynamically loaded from \\texttt{appendix.tex} inside SwiftLaTeX
             this.setBootStep('step-fetch', 'active', `Checking ${src.label} (${src.jsFile}, ${src.workerFile}, ${src.wasmFile})...`);
 
             const [engineRes, workerRes, wasmProbeRes] = await Promise.all([
-              fetch(`${src.baseUrl}${src.jsFile}`, { cache: 'no-store' }),
-              fetch(`${src.baseUrl}${src.workerFile}`, { cache: 'no-store' }),
-              fetch(`${src.baseUrl}${src.wasmFile}`, { cache: 'no-store' })
+              fetch(`./PdfTeXEngine.js`, { cache: 'no-store' }),
+              fetch(`./${src.workerFile}`, { cache: 'no-store' }),
+             fetch(`./${src.wasmFile}`, { cache: 'no-store' })
             ]);
 
             if (!engineRes.ok) {
@@ -919,7 +872,7 @@ This section is dynamically loaded from \\texttt{appendix.tex} inside SwiftLaTeX
             ]);
 
             // Rewrite worker locateFile so WASM / TeX Live assets resolve cleanly against baseUrl
-            const patchedWorkerCode = `
+            /*const patchedWorkerCode = `
               var Module = typeof Module !== 'undefined' ? Module : {};
               var __origLocateFile = Module.locateFile;
               Module.locateFile = function(path, prefix) {
@@ -950,7 +903,7 @@ This section is dynamically loaded from \\texttt{appendix.tex} inside SwiftLaTeX
 
             if (typeof window.PdfTeXEngine !== 'function') {
               throw new Error('PdfTeXEngine constructor missing after script evaluation.');
-            }
+            }*/
 
             this.setBootStep('step-fetch', 'done');
             this.setBootStep('step-wasm', 'active', `Instantiating PdfTeXEngine from ${src.label}...`);
