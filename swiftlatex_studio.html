@@ -843,7 +843,7 @@ This section is dynamically loaded from \\texttt{appendix.tex} inside SwiftLaTeX
 
       // Local relative paths first, followed by SwiftLaTeX jsDelivr / GitHub raw / unpkg sources
       ENGINE_SOURCES: [
-        { baseUrl: './', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'local ./' },
+        { baseUrl: './', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'swiftlatexpdftex.wasm', label: 'local ./' },
         { baseUrl: 'https://cdn.jsdelivr.net/npm/swiftlatex@0.1.3/', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'jsdelivr swiftlatex@0.1.3' },
         { baseUrl: 'https://cdn.jsdelivr.net/gh/SwiftLaTeX/SwiftLaTeX@master/dist/', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'jsdelivr SwiftLaTeX@master' },
         { baseUrl: 'https://raw.githubusercontent.com/SwiftLaTeX/SwiftLaTeX/master/dist/', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'github raw SwiftLaTeX' },
