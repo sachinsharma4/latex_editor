@@ -888,7 +888,7 @@ This section is dynamically loaded from \\texttt{appendix.tex} inside SwiftLaTeX
           this.status = 'unavailable';
           this.unavailableReason = 'Web Worker or WebAssembly is not supported in this browser/sandbox.';
           UI.syncEngineAvailabilityUI();
-          throw new Error(this.unavailableReason);
+          alert( new Error(this.unavailableReason));
         }
 
         const diagnostics = [];
@@ -904,13 +904,13 @@ This section is dynamically loaded from \\texttt{appendix.tex} inside SwiftLaTeX
             ]);
 
             if (!engineRes.ok) {
-              throw new Error(`${src.jsFile} returned HTTP ${engineRes.status}`);
+              alert( new Error(`${src.jsFile} returned HTTP ${engineRes.status}`));
             }
             if (!workerRes.ok) {
-              throw new Error(`${src.workerFile} returned HTTP ${workerRes.status}`);
+              alert(new Error(`${src.workerFile} returned HTTP ${workerRes.status}`));
             }
             if (!wasmProbeRes.ok) {
-              throw new Error(`${src.wasmFile} returned HTTP ${wasmProbeRes.status}`);
+             alert( throw new Error(`${src.wasmFile} returned HTTP ${wasmProbeRes.status}`));
             }
 
             const [engineCode, rawWorkerCode] = await Promise.all([
