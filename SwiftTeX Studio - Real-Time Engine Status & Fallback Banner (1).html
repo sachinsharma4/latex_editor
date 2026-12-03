@@ -1,0 +1,1773 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SwiftTeX Studio — Mobile-First LaTeX IDE</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- DOMPurify for strict XSS sanitization -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js" crossorigin="anonymous"></script>
+
+  <!-- PDF.js for client-side PDF rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    /* Custom scrollbar & editor alignment rules */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    /* Hide scrollbars cleanly where appropriate */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Editor line numbers and textarea synchronization */
+    .editor-font {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      line-height: 22px;
+      tab-size: 2;
+    }
+
+    /* Smooth spinner animation */
+    @keyframes spin-slow {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .animate-spin-fast {
+      animation: spin-slow 0.8s linear infinite;
+    }
+
+    /* PDF canvas container shadow */
+    .pdf-page-wrapper {
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col h-full select-none">
+
+  <!-- ===================================================================== -->
+  <!-- STRICT PRE-BOOT SWIFTLATEX INITIALIZATION GATE                        -->
+  <!-- ===================================================================== -->
+  <div id="boot-gate" class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-5 text-center">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900/95 border border-slate-800 p-6 sm:p-8 shadow-2xl">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold shadow-lg shadow-indigo-500/25 mx-auto mb-5">
+        <span class="font-mono text-xl tracking-tighter">\TeX</span>
+      </div>
+
+      <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+        Initializing SwiftLaTeX TeX Engine &amp; WebAssembly...
+      </h1>
+      <p id="boot-status-text" class="text-xs sm:text-sm text-slate-400 mt-2">
+        Fetching PdfTeXEngine &amp; WebAssembly worker from CDN...
+      </p>
+
+      <!-- Boot Spinner & Progress Steps -->
+      <div id="boot-spinner-box" class="mt-6 flex flex-col items-center">
+        <div class="w-10 h-10 border-4 border-indigo-500/25 border-t-indigo-400 rounded-full animate-spin-fast"></div>
+        <div class="mt-5 w-full space-y-2 text-left text-xs font-mono bg-slate-950/90 border border-slate-800/80 rounded-xl p-3.5">
+          <div id="step-fetch" class="flex items-center gap-2 text-indigo-400">
+            <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+            <span>1. Download SwiftLaTeX JS &amp; WASM worker</span>
+          </div>
+          <div id="step-wasm" class="flex items-center gap-2 text-slate-500">
+            <span class="w-2 h-2 rounded-full bg-slate-700"></span>
+            <span>2. Instantiate pdfTeX WebAssembly runtime</span>
+          </div>
+          <div id="step-verify" class="flex items-center gap-2 text-slate-500">
+            <span class="w-2 h-2 rounded-full bg-slate-700"></span>
+            <span>3. Verify genuine TeX typesetting pipeline</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Boot Error / Diagnostics Box (Shown only if CDN/WASM fails) -->
+      <div id="boot-error-box" class="hidden mt-5 text-left">
+        <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-mono break-words max-h-36 overflow-auto" id="boot-error-detail">
+          Failed to initialize SwiftLaTeX WebAssembly engine.
+        </div>
+        <button id="btn-retry-boot" type="button" class="mt-4 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-indigo-600/25 transition">
+          Retry Engine Initialization
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP APP HEADER                                                        -->
+  <!-- ===================================================================== -->
+  <header class="h-14 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-3 sm:px-4 flex items-center justify-between z-30">
+    <!-- Brand & Project Title -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold shadow-md shadow-indigo-500/20 shrink-0">
+        <span class="font-mono text-base tracking-tighter">\TeX</span>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <h1 class="font-bold text-sm sm:text-base tracking-tight truncate">SwiftTeX Studio</h1>
+          <span id="engine-badge" title="Checking SwiftLaTeX WebAssembly status..." class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+            <span id="engine-badge-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="engine-badge-text">Loading SwiftLaTeX...</span>
+          </span>
+          <button id="btn-retry-engine" type="button" class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 transition active:scale-95">
+            Retry Engine
+          </button>
+        </div>
+        <p id="active-file-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 truncate font-mono">
+          main.tex • Saved
+        </p>
+      </div>
+    </div>
+
+    <!-- Right Action Controls -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <!-- Theme Toggle -->
+      <button id="btn-theme" type="button" aria-label="Toggle theme" class="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition active:scale-95">
+        <svg id="icon-sun" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg id="icon-moon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+
+      <!-- Compile Button -->
+      <button id="btn-compile" type="button" class="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-indigo-600/25 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed">
+        <svg id="compile-play-icon" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+          <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+        </svg>
+        <svg id="compile-spin-icon" class="w-4 h-4 animate-spin-fast hidden" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+        <span id="compile-btn-text">Compile</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST NOTIFICATION BANNER                                             -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN WORKSPACE (Mobile Single-Pane / Desktop Multi-Pane)              -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 flex overflow-hidden relative">
+
+    <!-- 1. FILES & STORAGE PANE (IndexedDB + File System Access API) -->
+    <section id="pane-files" class="pane-section w-full lg:w-72 xl:w-80 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col h-full">
+      <div class="p-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Project Files</h2>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">IndexedDB Virtual FS</p>
+        </div>
+        <button id="btn-new-file" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 text-xs font-semibold flex items-center gap-1 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14m-7-7h14"/></svg>
+          New
+        </button>
+      </div>
+
+      <!-- Virtual File List -->
+      <div id="file-list" class="flex-1 overflow-y-auto p-2 space-y-1">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Native File System Access API & Import/Export Controls -->
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Local Disk Sync</span>
+          <span id="fs-api-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-mono">
+            Checking FS API
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-open-local" type="button" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-medium flex items-center justify-center gap-1.5 transition active:scale-95">
+            <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+            </svg>
+            Open File
+          </button>
+
+          <button id="btn-save-local" type="button" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-medium flex items-center justify-center gap-1.5 transition active:scale-95">
+            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+            </svg>
+            Save Disk
+          </button>
+        </div>
+
+        <button id="btn-open-dir" type="button" class="w-full p-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+          </svg>
+          Mount Local Folder
+        </button>
+
+        <!-- Hidden file input fallback for Safari/Mobile browsers without showOpenFilePicker -->
+        <input id="fallback-file-input" type="file" accept=".tex,.bib,.sty,.cls,.txt" multiple class="hidden" />
+      </div>
+    </section>
+
+    <!-- 2. EDITOR PANE (Line-numbered LaTeX Editor + Mobile Symbol Toolbar) -->
+    <section id="pane-editor" class="pane-section hidden lg:flex flex-1 flex-col min-w-0 h-full bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800">
+      <!-- Editor Sub-header -->
+      <div class="h-10 shrink-0 px-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          <span id="editor-filename" class="font-mono font-semibold truncate">main.tex</span>
+          <span id="main-entry-tag" class="px-1.5 py-0.5 text-[10px] rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-medium">Root</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-set-root" type="button" class="hidden px-2 py-1 rounded text-[11px] bg-slate-200 dark:bg-slate-800 hover:bg-indigo-500 hover:text-white transition">
+            Set as Root
+          </button>
+          <span id="cursor-pos" class="font-mono text-[11px] text-slate-400">Ln 1, Col 1</span>
+        </div>
+      </div>
+
+      <!-- Line-numbered Code Editor Area -->
+      <div class="flex-1 flex relative overflow-hidden">
+        <!-- Line Numbers Gutter -->
+        <div id="line-numbers" aria-hidden="true" class="editor-font w-11 sm:w-12 shrink-0 py-3 pr-2 text-right select-none bg-slate-50 dark:bg-slate-900/40 text-slate-400 dark:text-slate-600 border-r border-slate-200/70 dark:border-slate-800/70 overflow-hidden">
+          1
+        </div>
+
+        <!-- LaTeX Source Textarea -->
+        <textarea
+          id="latex-editor"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          placeholder="Write your LaTeX source here..."
+          class="editor-font flex-1 w-full h-full p-3 bg-transparent text-slate-900 dark:text-slate-100 resize-none focus:outline-none overflow-auto whitespace-pre select-text"
+        ></textarea>
+      </div>
+
+      <!-- Mobile-Friendly Quick-Insert LaTeX Symbol Bar -->
+      <div class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900 px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" data-snippet="\" class="latex-key shrink-0 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold shadow-xs active:scale-95">\</button>
+        <button type="button" data-snippet="{}" data-offset="-1" class="latex-key shrink-0 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold shadow-xs active:scale-95">{}</button>
+        <button type="button" data-snippet="$$" data-offset="-1" class="latex-key shrink-0 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold shadow-xs active:scale-95">$</button>
+        <button type="button" data-snippet="$$$$" data-offset="-2" class="latex-key shrink-0 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs font-bold shadow-xs active:scale-95">$$</button>
+        <button type="button" data-snippet="\frac{}{}" data-offset="-3" class="latex-key shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-xs active:scale-95">\frac</button>
+        <button type="button" data-snippet="\sum_{i=1}^{n}" class="latex-key shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-xs active:scale-95">\sum</button>
+        <button type="button" data-snippet="\int_{a}^{b}" class="latex-key shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-xs active:scale-95">\int</button>
+        <button type="button" data-snippet="\begin{align}&#10;  &#10;\end{align}" data-offset="-12" class="latex-key shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-xs active:scale-95">\begin{align}</button>
+        <button type="button" data-snippet="\sqrt{}" data-offset="-1" class="latex-key shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-xs active:scale-95">\sqrt</button>
+        <button type="button" data-snippet="\section{}" data-offset="-1" class="latex-key shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-xs active:scale-95">\section</button>
+        <button type="button" data-snippet="\textbf{}" data-offset="-1" class="latex-key shrink-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-xs active:scale-95">\textbf</button>
+      </div>
+    </section>
+
+    <!-- 3. PDF.JS PREVIEW & LOGS PANE -->
+    <section id="pane-preview" class="pane-section hidden lg:flex flex-1 flex-col min-w-0 h-full bg-slate-200/70 dark:bg-slate-900 relative">
+      <!-- Prominent Engine Status / Fallback Notice Banner -->
+      <div id="engine-status-banner" class="shrink-0 px-3 py-2 border-b border-amber-500/30 bg-amber-500/10 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 z-10">
+        <div class="flex items-start gap-2 min-w-0">
+          <span id="engine-banner-icon" class="mt-0.5 w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+          <div class="min-w-0 leading-snug">
+            <span id="engine-banner-title" class="font-bold">SwiftLaTeX Unavailable</span>
+            <span id="engine-banner-reason" class="text-[11px] opacity-90 block sm:inline sm:ml-1">
+              — Checking PdfTeXEngine, pdftex.wasm, and Web Worker availability.
+            </span>
+            <span id="engine-banner-help" class="block text-[11px] opacity-80 mt-0.5">
+              For real TeX compilation, serve <code>PdfTeXEngine.js</code> and <code>pdftex.wasm</code> over HTTP/HTTPS with COOP/COEP headers or a non-sandboxed worker origin.
+            </span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+          <button id="btn-preview-mode" type="button" class="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 border border-amber-500/30 text-[11px] font-semibold transition">
+            View: <span id="preview-mode-label">Fallback PDF</span>
+          </button>
+          <button id="btn-banner-retry" type="button" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold transition active:scale-95">
+            Retry Engine
+          </button>
+        </div>
+      </div>
+
+      <!-- Preview Toolbar -->
+      <div class="h-10 shrink-0 px-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between text-xs z-10">
+        <div class="flex items-center gap-1.5">
+          <span class="font-semibold text-slate-700 dark:text-slate-200">PDF Preview</span>
+          <span id="pdf-page-info" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono text-[11px]">
+            Page 0 / 0
+          </span>
+        </div>
+
+        <!-- Page Navigation, Zoom & Download Controls -->
+        <div class="flex items-center gap-1">
+          <button id="btn-prev-page" type="button" title="Previous Page" disabled class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 text-slate-600 dark:text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button id="btn-next-page" type="button" title="Next Page" disabled class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 text-slate-600 dark:text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+
+          <div class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
+
+          <button id="btn-zoom-out" type="button" title="Zoom Out" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+          <span id="zoom-level-text" class="font-mono text-[11px] w-10 text-center">100%</span>
+          <button id="btn-zoom-in" type="button" title="Zoom In" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+
+          <div class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+
+          <button id="btn-download-pdf" type="button" disabled class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-[11px] flex items-center gap-1 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>PDF</span>
+          </button>
+
+          <!-- Desktop Logs Drawer Toggle -->
+          <button id="btn-toggle-desktop-logs" type="button" class="hidden lg:flex items-center gap-1 ml-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium">
+            <span>Logs</span>
+            <span id="log-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compiling Spinner Overlay -->
+      <div id="compiling-overlay" class="hidden absolute inset-0 top-10 bg-slate-900/75 backdrop-blur-sm z-20 flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-slate-800/90 border border-slate-700 shadow-2xl flex items-center justify-center mb-4">
+          <div class="w-9 h-9 border-4 border-indigo-500/30 border-t-indigo-400 rounded-full animate-spin-fast"></div>
+        </div>
+        <h3 class="text-white font-semibold text-base tracking-tight">Compiling LaTeX with SwiftLaTeX...</h3>
+        <p id="compiling-status-detail" class="text-slate-300 text-xs mt-1 max-w-xs">
+          Typesetting via pdfTeX WebAssembly engine
+        </p>
+      </div>
+
+      <!-- PDF.js Scrollable Canvas Container -->
+      <div id="pdf-viewer-container" class="flex-1 overflow-auto p-4 sm:p-6 flex flex-col items-center gap-5">
+        <!-- Empty / Initial State -->
+        <div id="pdf-empty-state" class="my-auto text-center max-w-xs p-6 rounded-2xl bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm">
+          <div class="w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center mx-auto mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+            </svg>
+          </div>
+          <h3 class="font-semibold text-sm">Ready to Typeset</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Tap <strong>Compile</strong> in the top bar to render your LaTeX document via SwiftLaTeX &amp; PDF.js.
+          </p>
+        </div>
+      </div>
+
+      <!-- Desktop Collapsible Log Drawer -->
+      <div id="desktop-logs-drawer" class="hidden lg:flex flex-col h-44 shrink-0 border-t border-slate-300 dark:border-slate-800 bg-slate-950 text-slate-200">
+        <div class="px-3 py-1.5 border-b border-slate-800 flex items-center justify-between text-[11px]">
+          <span class="font-mono font-semibold text-slate-400">SwiftLaTeX Compiler Output (Sanitized)</span>
+          <button id="btn-clear-logs-desktop" type="button" class="text-slate-400 hover:text-white">Clear</button>
+        </div>
+        <pre id="desktop-log-output" class="flex-1 p-3 font-mono text-[11px] leading-relaxed overflow-auto whitespace-pre-wrap text-slate-300 select-text">Ready.</pre>
+      </div>
+    </section>
+
+    <!-- 4. MOBILE LOGS PANE (Shown on mobile when Logs tab is selected) -->
+    <section id="pane-logs" class="pane-section hidden lg:hidden flex-1 flex-col min-w-0 h-full bg-slate-950 text-slate-200">
+      <div class="h-10 shrink-0 px-3 border-b border-slate-800 bg-slate-900 flex items-center justify-between text-xs">
+        <span class="font-mono font-semibold text-slate-300">Compiler Logs (DOMPurify Sanitized)</span>
+        <button id="btn-clear-logs-mobile" type="button" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[11px]">Clear</button>
+      </div>
+      <pre id="mobile-log-output" class="flex-1 p-3 font-mono text-xs leading-relaxed overflow-auto whitespace-pre-wrap text-slate-300 select-text">Ready.</pre>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE BOTTOM NAVIGATION BAR                                          -->
+  <!-- ===================================================================== -->
+  <nav aria-label="Mobile Navigation" class="lg:hidden h-16 shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-4 px-1 pb-safe z-30">
+    <button type="button" data-tab="files" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-indigo-600 dark:text-indigo-400 font-semibold">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+      </svg>
+      <span class="text-[11px]">Files</span>
+    </button>
+
+    <button type="button" data-tab="editor" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+      </svg>
+      <span class="text-[11px]">Editor</span>
+    </button>
+
+    <button type="button" data-tab="preview" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 relative">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
+      </svg>
+      <span class="text-[11px]">Preview</span>
+    </button>
+
+    <button type="button" data-tab="logs" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 relative">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+      </svg>
+      <span class="text-[11px]">Logs</span>
+      <span id="mobile-log-badge" class="hidden absolute top-2.5 right-6 w-2 h-2 rounded-full bg-rose-500"></span>
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- CUSTOM MODAL DIALOG (Replaces browser prompt/alert/confirm)           -->
+  <!-- ===================================================================== -->
+  <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+      <h3 id="modal-title" class="font-bold text-base text-slate-900 dark:text-white">Create New File</h3>
+      <p id="modal-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Enter a valid filename (e.g., chapter1.tex or refs.bib).</p>
+      <input id="modal-input" type="text" placeholder="section1.tex" class="mt-3 w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <div class="mt-4 flex items-center justify-end gap-2">
+        <button id="modal-cancel" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          Cancel
+        </button>
+        <button id="modal-confirm" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC                                                     -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * SwiftTeX Studio — Client-Side LaTeX IDE
+     * Architecture:
+     * 1. Strict Boot Gate: Fetches SwiftLaTeX PdfTeXEngine + swiftlatexpdftex.js from CDN,
+     *    constructs a same-origin Blob Web Worker with rewritten absolute WASM/TeX Live URLs
+     *    to bypass cross-origin Worker SOP limits, and verifies engine readiness before unlocking UI.
+     * 2. Security: All dynamic HTML, filenames, notifications, and logs pass through DOMPurify.
+     * 3. Virtual File System: IndexedDB stores project files persistently; File System Access API
+     *    synchronizes with local disk files & directories when supported.
+     * 4. Renderer: PDF.js renders compiled Uint8Array PDF bytes onto responsive HiDPI canvases.
+     */
+
+    // =========================================================================
+    // 1. SECURITY & SANITIZATION (DOMPurify)
+    // =========================================================================
+    const Security = {
+      /**
+       * Sanitizes arbitrary HTML strings using DOMPurify to prevent XSS.
+       */
+      sanitizeHTML(dirty) {
+        if (typeof window.DOMPurify !== 'undefined') {
+          return window.DOMPurify.sanitize(String(dirty), {
+            ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'span', 'code', 'br'],
+            ALLOWED_ATTR: ['class']
+          });
+        }
+        const div = document.createElement('div');
+        div.textContent = String(dirty);
+        return div.innerHTML;
+      },
+
+      /**
+       * Sanitizes plain text (logs, user inputs) and strips any unsafe tags.
+       */
+      sanitizeText(dirty) {
+        if (typeof window.DOMPurify !== 'undefined') {
+          return window.DOMPurify.sanitize(String(dirty), { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
+        }
+        return String(dirty).replace(/[<>]/g, '');
+      },
+
+      /**
+       * Validates and sanitizes virtual file paths/names to prevent traversal or XSS.
+       */
+      sanitizeFilename(rawName) {
+        const cleaned = this.sanitizeText(rawName)
+          .trim()
+          .replace(/[^a-zA-Z0-9._-]/g, '_');
+        if (!cleaned || cleaned === '.' || cleaned === '..') {
+          return 'untitled.tex';
+        }
+        return cleaned;
+      }
+    };
+
+    // =========================================================================
+    // 2. INDEXEDDB VIRTUAL FILE SYSTEM + FILE SYSTEM ACCESS API
+    // =========================================================================
+    const VFS = {
+      dbName: 'SwiftTeXStudioDB_v2',
+      dbVersion: 1,
+      storeName: 'project_files',
+      db: null,
+      fileHandles: new Map(),
+
+      DEFAULT_FILES: {
+        'main.tex': {
+          name: 'main.tex',
+          isRoot: true,
+          updatedAt: Date.now(),
+          content: `\\documentclass[11pt,a4paper]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage[T1]{fontenc}
+\\usepackage{amsmath, amssymb}
+\\usepackage{booktabs}
+\\usepackage{geometry}
+\\geometry{margin=0.95in}
+
+\\title{\\textbf{SwiftTeX Studio: Authentic Client-Side \\LaTeX{}}}
+\\author{Compiled in WebAssembly via SwiftLaTeX pdfTeX}
+\\date{\\today}
+
+\\begin{document}
+
+\\maketitle
+
+\\begin{abstract}
+This document is typeset directly inside your browser by the \\textbf{SwiftLaTeX} \\emph{pdfTeX WebAssembly} engine and rendered via \\textbf{PDF.js}. Multi-file projects are stored in \\texttt{IndexedDB} and synchronized with local storage via the File System Access API.
+\\end{abstract}
+
+\\section{Mathematical Typesetting}
+Inline math such as $e^{i\\pi} + 1 = 0$ and display equations with fractions, integrals, and matrices are typeset with genuine TeX font metrics:
+
+\\begin{equation}
+  \\int_{-\\infty}^{\\infty} e^{-\\alpha x^2} \\, dx = \\sqrt{\\frac{\\pi}{\\alpha}}, \\qquad \\alpha > 0
+\\end{equation}
+
+\\begin{align}
+  \\mathbf{A} &= \\begin{pmatrix}
+    \\cos\\theta & -\\sin\\theta \\\\
+    \\sin\\theta & \\cos\\theta
+  \\end{pmatrix}, &
+  \\det(\\mathbf{A}) &= \\cos^2\\theta + \\sin^2\\theta = 1
+\\end{align}
+
+\\section{Structured Lists \\& Tables}
+\\begin{itemize}
+  \\item \\textbf{True pdfTeX Engine:} Full macro expansion, math kerning, and cross-references.
+  \\item \\textbf{Offline Virtual FS:} Persistent multi-file editing backed by \\texttt{IndexedDB}.
+  \\item \\textbf{XSS Protection:} Compiler logs and inputs sanitized with \\emph{DOMPurify}.
+\\end{itemize}
+
+\\begin{table}[h!]
+  \\centering
+  \\begin{tabular}{@{}lll@{}}
+    \\toprule
+    \\textbf{Subsystem} & \\textbf{Technology} & \\textbf{Role} \\\\
+    \\midrule
+    Typesetter & SwiftLaTeX WASM & Compiles \\texttt{.tex} to binary PDF \\\\
+    Previewer & PDF.js Canvas & HiDPI multi-page vector rendering \\\\
+    Storage & IndexedDB + FS API & Offline persistence \\& local disk sync \\\\
+    \\bottomrule
+  \\end{tabular}
+  \\caption{SwiftTeX Studio client-side architecture overview.}
+\\end{table}
+
+\\input{appendix.tex}
+
+\\end{document}`
+        },
+        'appendix.tex': {
+          name: 'appendix.tex',
+          isRoot: false,
+          updatedAt: Date.now(),
+          content: `\\section{Included Sub-File (appendix.tex)}
+This section is dynamically loaded from \\texttt{appendix.tex} inside SwiftLaTeX's in-memory filesystem:
+
+\\begin{equation}
+  \\nabla \\times \\mathbf{B} = \\mu_0 \\left( \\mathbf{J} + \\varepsilon_0 \\frac{\\partial \\mathbf{E}}{\\partial t} \\right)
+\\end{equation}`
+        }
+      },
+
+      async init() {
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(this.dbName, this.dbVersion);
+
+          request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(this.storeName)) {
+              db.createObjectStore(this.storeName, { keyPath: 'name' });
+            }
+          };
+
+          request.onsuccess = async (event) => {
+            this.db = event.target.result;
+            const existing = await this.getAllFiles();
+            if (existing.length === 0) {
+              for (const file of Object.values(this.DEFAULT_FILES)) {
+                await this.saveFile(file);
+              }
+            }
+            resolve();
+          };
+
+          request.onerror = (event) => {
+            console.error('IndexedDB error:', event.target.error);
+            reject(event.target.error);
+          };
+        });
+      },
+
+      async getAllFiles() {
+        return new Promise((resolve, reject) => {
+          const tx = this.db.transaction(this.storeName, 'readonly');
+          const store = tx.objectStore(this.storeName);
+          const req = store.getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      },
+
+      async getFile(name) {
+        return new Promise((resolve, reject) => {
+          const tx = this.db.transaction(this.storeName, 'readonly');
+          const store = tx.objectStore(this.storeName);
+          const req = store.get(name);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+
+      async saveFile(fileObj) {
+        const sanitizedFile = {
+          name: Security.sanitizeFilename(fileObj.name),
+          content: String(fileObj.content ?? ''),
+          isRoot: Boolean(fileObj.isRoot),
+          updatedAt: Date.now()
+        };
+        return new Promise((resolve, reject) => {
+          const tx = this.db.transaction(this.storeName, 'readwrite');
+          const store = tx.objectStore(this.storeName);
+          const req = store.put(sanitizedFile);
+          req.onsuccess = () => resolve(sanitizedFile);
+          req.onerror = () => reject(req.error);
+        });
+      },
+
+      async deleteFile(name) {
+        this.fileHandles.delete(name);
+        return new Promise((resolve, reject) => {
+          const tx = this.db.transaction(this.storeName, 'readwrite');
+          const store = tx.objectStore(this.storeName);
+          const req = store.delete(name);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      },
+
+      async setRootFile(targetName) {
+        const files = await this.getAllFiles();
+        for (const f of files) {
+          f.isRoot = (f.name === targetName);
+          await this.saveFile(f);
+        }
+      },
+
+      /**
+       * Opens a file from disk using File System Access API (with <input type="file"> fallback)
+       */
+      async openFromDisk(onImportedCallback) {
+        if ('showOpenFilePicker' in window) {
+          try {
+            const handles = await window.showOpenFilePicker({
+              multiple: true,
+              types: [{
+                description: 'LaTeX & Bibliography Files',
+                accept: { 'text/plain': ['.tex', '.bib', '.sty', '.cls', '.txt'] }
+              }]
+            });
+            for (const handle of handles) {
+              const file = await handle.getFile();
+              const text = await file.text();
+              const safeName = Security.sanitizeFilename(file.name);
+              this.fileHandles.set(safeName, handle);
+              await this.saveFile({ name: safeName, content: text, isRoot: false });
+              if (onImportedCallback) await onImportedCallback(safeName);
+            }
+            return true;
+          } catch (err) {
+            if (err.name !== 'AbortError') {
+              console.warn('showOpenFilePicker failed, falling back:', err);
+              document.getElementById('fallback-file-input').click();
+            }
+            return false;
+          }
+        } else {
+          document.getElementById('fallback-file-input').click();
+          return false;
+        }
+      },
+
+      /**
+       * Mounts an entire local folder using File System Access API showDirectoryPicker
+       */
+      async mountDirectoryFromDisk(onImportedCallback) {
+        if (!('showDirectoryPicker' in window)) {
+          UI.toast('Directory picker not supported on this mobile browser. Use "Open File" instead.', 'warning');
+          return;
+        }
+        try {
+          const dirHandle = await window.showDirectoryPicker();
+          let count = 0;
+          for await (const entry of dirHandle.values()) {
+            if (entry.kind === 'file' && /\.(tex|bib|sty|cls|txt)$/i.test(entry.name)) {
+              const file = await entry.getFile();
+              const text = await file.text();
+              const safeName = Security.sanitizeFilename(file.name);
+              this.fileHandles.set(safeName, entry);
+              await this.saveFile({
+                name: safeName,
+                content: text,
+                isRoot: safeName === 'main.tex'
+              });
+              count++;
+              if (onImportedCallback) await onImportedCallback(safeName);
+            }
+          }
+          UI.toast(`Synced ${count} LaTeX file(s) from local folder.`, 'success');
+        } catch (err) {
+          if (err.name !== 'AbortError') {
+            UI.toast('Could not mount local folder: ' + Security.sanitizeText(err.message), 'error');
+          }
+        }
+      },
+
+      /**
+       * Saves the active file back to disk via File System Access API (or triggers download fallback)
+       */
+      async saveToDisk(fileObj) {
+        const safeName = Security.sanitizeFilename(fileObj.name);
+        // 1. If we already hold a FileSystemFileHandle, write directly to disk
+        if (this.fileHandles.has(safeName)) {
+          try {
+            const handle = this.fileHandles.get(safeName);
+            const writable = await handle.createWritable();
+            await writable.write(fileObj.content);
+            await writable.close();
+            UI.toast(`Saved directly to disk: ${safeName}`, 'success');
+            return;
+          } catch (err) {
+            console.warn('Direct handle write failed, trying SavePicker:', err);
+          }
+        }
+
+        // 2. Otherwise prompt showSaveFilePicker if supported
+        if ('showSaveFilePicker' in window) {
+          try {
+            const handle = await window.showSaveFilePicker({
+              suggestedName: safeName,
+              types: [{
+                description: 'LaTeX Source File',
+                accept: { 'text/plain': ['.tex', '.bib', '.sty'] }
+              }]
+            });
+            const writable = await handle.createWritable();
+            await writable.write(fileObj.content);
+            await writable.close();
+            this.fileHandles.set(safeName, handle);
+            UI.toast(`Exported to disk: ${safeName}`, 'success');
+            return;
+          } catch (err) {
+            if (err.name === 'AbortError') return;
+          }
+        }
+
+        // 3. Fallback: standard Blob download for iOS Safari / Android browsers
+        const blob = new Blob([fileObj.content], { type: 'application/x-tex;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = safeName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        UI.toast(`Downloaded ${safeName}`, 'success');
+      }
+    };
+
+    // =========================================================================
+    // 3. SWIFT-LATEX COMPILER ENGINE (Same-Origin Blob Worker + CDN Resolver)
+    // =========================================================================
+    const Compiler = {
+      engine: null,
+      lastPdfBytes: null,
+      workerBlobUrl: null,
+      status: 'loading', // 'loading' | 'ready' | 'unavailable'
+      unavailableReason: 'Initializing SwiftLaTeX WebAssembly engine...',
+      activeSource: null,
+
+      // Local relative paths first, followed by SwiftLaTeX jsDelivr / GitHub raw / unpkg sources
+      ENGINE_SOURCES: [
+        { baseUrl: './', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'local ./' },
+        { baseUrl: 'https://cdn.jsdelivr.net/npm/swiftlatex@0.1.3/', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'jsdelivr swiftlatex@0.1.3' },
+        { baseUrl: 'https://cdn.jsdelivr.net/gh/SwiftLaTeX/SwiftLaTeX@master/dist/', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'jsdelivr SwiftLaTeX@master' },
+        { baseUrl: 'https://raw.githubusercontent.com/SwiftLaTeX/SwiftLaTeX/master/dist/', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'github raw SwiftLaTeX' },
+        { baseUrl: 'https://unpkg.com/swiftlatex@0.1.3/', jsFile: 'PdfTeXEngine.js', workerFile: 'swiftlatexpdftex.js', wasmFile: 'pdftex.wasm', label: 'unpkg swiftlatex@0.1.3' }
+      ],
+
+      setBootStep(stepId, state, detailText) {
+        if (detailText) {
+          document.getElementById('boot-status-text').textContent = detailText;
+        }
+        const el = document.getElementById(stepId);
+        if (!el) return;
+        const dot = el.querySelector('span:first-child');
+        if (state === 'active') {
+          el.className = 'flex items-center gap-2 text-indigo-400';
+          dot.className = 'w-2 h-2 rounded-full bg-indigo-400 animate-pulse';
+        } else if (state === 'done') {
+          el.className = 'flex items-center gap-2 text-emerald-400';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        } else if (state === 'error') {
+          el.className = 'flex items-center gap-2 text-rose-400';
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+        }
+      },
+
+      isAvailable() {
+        return this.status === 'ready' && Boolean(this.engine) && typeof this.engine.isReady === 'function' && this.engine.isReady();
+      },
+
+      /**
+       * Attempts to probe and load PdfTeXEngine + pdftex.wasm/worker from local or CDN sources
+       * using a Blob Worker wrapper so same-origin worker checks pass when permitted.
+       */
+      async init() {
+        this.status = 'loading';
+        this.engine = null;
+        this.activeSource = null;
+        this.unavailableReason = 'Loading SwiftLaTeX...';
+        UI.syncEngineAvailabilityUI();
+
+        if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') {
+          this.status = 'unavailable';
+          this.unavailableReason = 'Web Worker or WebAssembly is not supported in this browser/sandbox.';
+          UI.syncEngineAvailabilityUI();
+          throw new Error(this.unavailableReason);
+        }
+
+        const diagnostics = [];
+
+        for (const src of this.ENGINE_SOURCES) {
+          try {
+            this.setBootStep('step-fetch', 'active', `Checking ${src.label} (${src.jsFile}, ${src.workerFile}, ${src.wasmFile})...`);
+
+            const [engineRes, workerRes, wasmProbeRes] = await Promise.all([
+              fetch(`${src.baseUrl}${src.jsFile}`, { cache: 'no-store' }),
+              fetch(`${src.baseUrl}${src.workerFile}`, { cache: 'no-store' }),
+              fetch(`${src.baseUrl}${src.wasmFile}`, { cache: 'no-store' })
+            ]);
+
+            if (!engineRes.ok) {
+              throw new Error(`${src.jsFile} returned HTTP ${engineRes.status}`);
+            }
+            if (!workerRes.ok) {
+              throw new Error(`${src.workerFile} returned HTTP ${workerRes.status}`);
+            }
+            if (!wasmProbeRes.ok) {
+              throw new Error(`${src.wasmFile} returned HTTP ${wasmProbeRes.status}`);
+            }
+
+            const [engineCode, rawWorkerCode] = await Promise.all([
+              engineRes.text(),
+              workerRes.text()
+            ]);
+
+            // Rewrite worker locateFile so WASM / TeX Live assets resolve cleanly against baseUrl
+            const patchedWorkerCode = `
+              var Module = typeof Module !== 'undefined' ? Module : {};
+              var __origLocateFile = Module.locateFile;
+              Module.locateFile = function(path, prefix) {
+                if (/^(https?:|blob:|data:)/.test(path)) return path;
+                if (__origLocateFile) {
+                  var custom = __origLocateFile(path, ${JSON.stringify(src.baseUrl)});
+                  if (custom) return custom;
+                }
+                return ${JSON.stringify(src.baseUrl)} + path;
+              };
+              ${rawWorkerCode}
+            `;
+
+            if (this.workerBlobUrl) {
+              URL.revokeObjectURL(this.workerBlobUrl);
+            }
+            const workerBlob = new Blob([patchedWorkerCode], { type: 'application/javascript' });
+            this.workerBlobUrl = URL.createObjectURL(workerBlob);
+
+            // Rewrite PdfTeXEngine.js to use the Blob Worker wrapper
+            const patchedEngineCode = engineCode.replace(
+              /new\s+Worker\s*\(\s*(['"`])[^'"`]*(?:swiftlatexpdftex\.js|pdftex\.js)\1\s*\)/g,
+              `new Worker(${JSON.stringify(this.workerBlobUrl)})`
+            );
+
+            const loaderFn = new Function(`${patchedEngineCode}\nif (typeof PdfTeXEngine !== 'undefined') window.PdfTeXEngine = PdfTeXEngine;`);
+            loaderFn();
+
+            if (typeof window.PdfTeXEngine !== 'function') {
+              throw new Error('PdfTeXEngine constructor missing after script evaluation.');
+            }
+
+            this.setBootStep('step-fetch', 'done');
+            this.setBootStep('step-wasm', 'active', `Instantiating PdfTeXEngine from ${src.label}...`);
+
+            const candidateEngine = new window.PdfTeXEngine();
+            await candidateEngine.loadEngine();
+
+            if (!candidateEngine.isReady()) {
+              throw new Error('PdfTeXEngine.loadEngine() completed without ready state.');
+            }
+
+            this.setBootStep('step-wasm', 'done');
+            this.setBootStep('step-verify', 'active', 'Verifying genuine SwiftLaTeX compilation...');
+
+            candidateEngine.writeMemFSFile('__swift_verify.tex', '\\documentclass{article}\\begin{document}SwiftLaTeX OK\\end{document}');
+            candidateEngine.setEngineMainFile('__swift_verify.tex');
+            const verifyRes = await candidateEngine.compileLaTeX();
+
+            if (!verifyRes || verifyRes.status !== 0 || !verifyRes.pdf || verifyRes.pdf.length === 0) {
+              throw new Error('Verification compile failed: ' + (verifyRes?.log || 'Empty PDF output'));
+            }
+
+            this.engine = candidateEngine;
+            this.activeSource = src.label;
+            this.status = 'ready';
+            this.unavailableReason = '';
+            this.setBootStep('step-verify', 'done', `SwiftLaTeX WASM Ready (${src.label})`);
+            UI.syncEngineAvailabilityUI();
+            UI.appendLog(`[System] SwiftLaTeX WASM Ready via ${src.label}.`);
+            return true;
+          } catch (err) {
+            const msg = err && err.message ? err.message : String(err);
+            diagnostics.push(`${src.label}: ${msg}`);
+          }
+        }
+
+        this.engine = null;
+        this.status = 'unavailable';
+        const combinedReason = diagnostics.join(' | ');
+        if (/worker|origin|securityerror|sandbox/i.test(combinedReason)) {
+          this.unavailableReason = `Worker/WASM sandbox or origin restriction blocked SwiftLaTeX (${combinedReason}).`;
+        } else if (/404|not found|http 4|http 5/i.test(combinedReason)) {
+          this.unavailableReason = `Missing PdfTeXEngine, worker, or pdftex.wasm asset (${combinedReason}).`;
+        } else {
+          this.unavailableReason = combinedReason || 'SwiftLaTeX WebAssembly engine could not be initialized.';
+        }
+
+        this.setBootStep('step-wasm', 'error');
+        this.setBootStep('step-verify', 'error', 'SwiftLaTeX Unavailable — Fallback Active');
+        UI.syncEngineAvailabilityUI();
+        UI.appendLog(`[Engine Unavailable] ${this.unavailableReason}`);
+        throw new Error(this.unavailableReason);
+      },
+
+      /**
+       * Synthesizes a valid minimal PDF containing readable LaTeX source lines
+       * strictly when SwiftLaTeX is unavailable (never disguised as SwiftLaTeX output).
+       */
+      buildFallbackPDF(files, rootFilename) {
+        const rootFile = files.find(f => f.name === rootFilename) || files[0] || { name: 'main.tex', content: '' };
+        const rawLines = [
+          'FALLBACK PREVIEW ONLY — SwiftLaTeX WASM Unavailable',
+          `Root file: ${rootFile.name}`,
+          '------------------------------------------------------------',
+          ...String(rootFile.content || '')
+            .replace(/[^\x20-\x7E\n]/g, '?')
+            .split('\n')
+            .slice(0, 42)
+        ];
+
+        const escapePdfText = (s) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+        let y = 760;
+        const ops = ['BT', '/F1 10 Tf'];
+        for (const line of rawLines) {
+          if (y < 50) break;
+          ops.push(`1 0 0 1 45 ${y} Tm (${escapePdfText(line.slice(0, 88))}) Tj`);
+          y -= 16;
+        }
+        ops.push('ET');
+        const streamContent = ops.join('\n');
+
+        const objects = [
+          '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+          '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+          '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj',
+          '4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj',
+          `5 0 obj << /Length ${streamContent.length} >> stream\n${streamContent}\nendstream endobj`
+        ];
+
+        let pdf = '%PDF-1.4\n';
+        const offsets = [0];
+        for (const obj of objects) {
+          offsets.push(pdf.length);
+          pdf += obj + '\n';
+        }
+        const xrefStart = pdf.length;
+        pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+        for (let i = 1; i < offsets.length; i++) {
+          pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+        }
+        pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+        const bytes = new Uint8Array(pdf.length);
+        for (let i = 0; i < pdf.length; i++) {
+          bytes[i] = pdf.charCodeAt(i) & 0xff;
+        }
+        return bytes;
+      },
+
+      /**
+       * Compiles all virtual project files using genuine SwiftLaTeX when available,
+       * or produces a clearly marked fallback preview when SwiftLaTeX is unavailable.
+       */
+      async compileProject(files, rootFilename, previewMode = 'pdf') {
+        const rootFile = files.find(f => f.name === rootFilename) || files[0];
+        if (!rootFile) {
+          throw new Error('No .tex file found to compile.');
+        }
+
+        if (this.isAvailable()) {
+          for (const file of files) {
+            this.engine.writeMemFSFile(file.name, file.content);
+          }
+          this.engine.setEngineMainFile(rootFile.name);
+          const result = await this.engine.compileLaTeX();
+          const cleanLog = Security.sanitizeText(result.log || 'SwiftLaTeX compilation finished.');
+
+          if (result.status === 0 && result.pdf && result.pdf.length > 0) {
+            this.lastPdfBytes = new Uint8Array(result.pdf);
+            return { success: true, isFallback: false, pdf: this.lastPdfBytes, log: cleanLog };
+          }
+          return { success: false, isFallback: false, pdf: null, log: cleanLog || 'LaTeX compilation error.' };
+        }
+
+        // SwiftLaTeX is unavailable: never claim real SwiftLaTeX compilation
+        if (previewMode === 'source') {
+          return {
+            success: true,
+            isFallback: true,
+            isSourceMode: true,
+            sourceText: rootFile.content,
+            sourceFilename: rootFile.name,
+            pdf: null,
+            log: `[Fallback Mode — SwiftLaTeX Unavailable] ${this.unavailableReason}\nShowing raw LaTeX source for ${rootFile.name}.`
+          };
+        }
+
+        const fallbackBytes = this.buildFallbackPDF(files, rootFile.name);
+        this.lastPdfBytes = fallbackBytes;
+        return {
+          success: true,
+          isFallback: true,
+          isSourceMode: false,
+          pdf: fallbackBytes,
+          log: `[Fallback Mode — SwiftLaTeX Unavailable] ${this.unavailableReason}\nRendered fallback diagnostic PDF via PDF.js (not typeset by SwiftLaTeX).`
+        };
+      }
+    };
+
+    // =========================================================================
+    // 4. PDF.JS VIEWER & RENDERER
+    // =========================================================================
+    const PDFViewer = {
+      pdfDoc: null,
+      scale: 1.0,
+      lastBytes: null,
+      currentPage: 1,
+      totalPages: 0,
+
+      init() {
+        if (typeof window.pdfjsLib !== 'undefined') {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+      },
+
+      updatePageControls() {
+        document.getElementById('pdf-page-info').textContent =
+          this.totalPages > 0 ? `Page ${this.currentPage} / ${this.totalPages}` : 'Page 0 / 0';
+        document.getElementById('btn-prev-page').disabled = this.currentPage <= 1;
+        document.getElementById('btn-next-page').disabled = this.currentPage >= this.totalPages;
+      },
+
+      scrollToPage(pageNum) {
+        if (!this.pdfDoc) return;
+        const clamped = Math.max(1, Math.min(this.totalPages, pageNum));
+        this.currentPage = clamped;
+        this.updatePageControls();
+
+        const targetEl = document.querySelector(`[data-pdf-page="${clamped}"]`);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      },
+
+      async renderPDF(uint8ArrayBytes) {
+        if (!uint8ArrayBytes || typeof window.pdfjsLib === 'undefined') return;
+        this.lastBytes = uint8ArrayBytes;
+
+        const container = document.getElementById('pdf-viewer-container');
+        const emptyState = document.getElementById('pdf-empty-state');
+        if (emptyState) emptyState.classList.add('hidden');
+
+        // Copy buffer because PDF.js transfers ownership to its worker
+        const dataCopy = new Uint8Array(uint8ArrayBytes);
+        const loadingTask = window.pdfjsLib.getDocument({ data: dataCopy });
+        this.pdfDoc = await loadingTask.promise;
+
+        this.totalPages = this.pdfDoc.numPages;
+        this.currentPage = Math.min(this.currentPage || 1, this.totalPages);
+        this.updatePageControls();
+        document.getElementById('btn-download-pdf').disabled = false;
+
+        // Clear existing canvases
+        container.innerHTML = '';
+
+        // Compute responsive base scale so page fits mobile viewport width comfortably
+        const containerWidth = Math.max(container.clientWidth - 32, 260);
+        const firstPage = await this.pdfDoc.getPage(1);
+        const unscaledViewport = firstPage.getViewport({ scale: 1.0 });
+        const fitWidthScale = Math.min(containerWidth / unscaledViewport.width, 1.5);
+        const effectiveScale = fitWidthScale * this.scale;
+
+        const dpr = window.devicePixelRatio || 1;
+
+        for (let pageNum = 1; pageNum <= this.totalPages; pageNum++) {
+          const page = await this.pdfDoc.getPage(pageNum);
+          const viewport = page.getViewport({ scale: effectiveScale });
+
+          const wrapper = document.createElement('div');
+          wrapper.dataset.pdfPage = String(pageNum);
+          wrapper.className = 'pdf-page-wrapper bg-white rounded-lg overflow-hidden relative shrink-0';
+          wrapper.style.width = `${Math.floor(viewport.width)}px`;
+          wrapper.style.height = `${Math.floor(viewport.height)}px`;
+
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          canvas.width = Math.floor(viewport.width * dpr);
+          canvas.height = Math.floor(viewport.height * dpr);
+          canvas.style.width = `${Math.floor(viewport.width)}px`;
+          canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          wrapper.appendChild(canvas);
+          container.appendChild(wrapper);
+
+          await page.render({
+            canvasContext: ctx,
+            viewport: viewport
+          }).promise;
+        }
+      },
+
+      async setZoom(delta) {
+        this.scale = Math.min(2.2, Math.max(0.6, +(this.scale + delta).toFixed(1)));
+        document.getElementById('zoom-level-text').textContent = `${Math.round(this.scale * 100)}%`;
+        if (this.lastBytes) {
+          await this.renderPDF(this.lastBytes);
+        }
+      },
+
+      downloadCurrentPDF(rootFilename) {
+        if (!this.lastBytes) return;
+        const pdfName = Security.sanitizeFilename(rootFilename.replace(/\.tex$/i, '') + '.pdf');
+        const blob = new Blob([this.lastBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = pdfName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        UI.toast(`Downloaded ${pdfName}`, 'success');
+      }
+    };
+
+    // =========================================================================
+    // 5. UI CONTROLLER & STATE MANAGEMENT
+    // =========================================================================
+    const UI = {
+      files: [],
+      activeFilename: 'main.tex',
+      rootFilename: 'main.tex',
+      saveTimeout: null,
+      activeMobileTab: 'editor',
+      previewMode: 'pdf', // 'pdf' | 'source'
+
+      async init() {
+        const fsSupported = 'showOpenFilePicker' in window;
+        const fsBadge = document.getElementById('fs-api-badge');
+        fsBadge.textContent = fsSupported ? 'FS API Ready' : 'Blob Fallback';
+
+        await VFS.init();
+        PDFViewer.init();
+        this.syncEngineAvailabilityUI();
+        await this.refreshFileList();
+
+        this.switchMobileTab('editor');
+        this.bindEvents();
+
+        try {
+          await Compiler.init();
+          document.getElementById('boot-gate').classList.add('hidden');
+          await this.runCompile(true);
+        } catch (_err) {
+          // Dismiss boot gate so the user can edit .tex files, inspect the clear
+          // SwiftLaTeX Unavailable banner/reason, retry engine, or view fallback preview.
+          document.getElementById('boot-gate').classList.add('hidden');
+          await this.runCompile(true);
+        }
+      },
+
+      syncEngineAvailabilityUI() {
+        const badge = document.getElementById('engine-badge');
+        const badgeDot = document.getElementById('engine-badge-dot');
+        const badgeText = document.getElementById('engine-badge-text');
+        const retryHeaderBtn = document.getElementById('btn-retry-engine');
+        const banner = document.getElementById('engine-status-banner');
+        const bannerDot = document.getElementById('engine-banner-icon');
+        const bannerTitle = document.getElementById('engine-banner-title');
+        const bannerReason = document.getElementById('engine-banner-reason');
+        const bannerHelp = document.getElementById('engine-banner-help');
+
+        if (Compiler.status === 'ready') {
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30';
+          badgeDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+          badgeText.textContent = 'SwiftLaTeX WASM Ready';
+          badge.title = `Genuine SwiftLaTeX WebAssembly engine active (${Compiler.activeSource || 'WASM'})`;
+          retryHeaderBtn.classList.add('hidden');
+
+          banner.className = 'shrink-0 px-3 py-1.5 border-b border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 text-xs flex items-center justify-between gap-2 z-10';
+          bannerDot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+          bannerTitle.textContent = 'SwiftLaTeX WASM Ready';
+          bannerReason.textContent = `— Real pdfTeX WebAssembly compilation active (${Compiler.activeSource || 'loaded'}).`;
+          bannerHelp.classList.add('hidden');
+        } else if (Compiler.status === 'loading') {
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30';
+          badgeDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+          badgeText.textContent = 'Loading SwiftLaTeX...';
+          badge.title = 'Loading PdfTeXEngine, pdftex.wasm, and Web Worker...';
+          retryHeaderBtn.classList.add('hidden');
+
+          banner.className = 'shrink-0 px-3 py-2 border-b border-amber-500/30 bg-amber-500/10 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-2 z-10';
+          bannerDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+          bannerTitle.textContent = 'Loading SwiftLaTeX...';
+          bannerReason.textContent = '— Probing PdfTeXEngine, pdftex.wasm, and Web Worker.';
+          bannerHelp.classList.add('hidden');
+        } else {
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30';
+          badgeDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+          badgeText.textContent = 'SwiftLaTeX Unavailable — Fallback Active';
+          badge.title = Security.sanitizeText(Compiler.unavailableReason);
+          retryHeaderBtn.classList.remove('hidden');
+
+          banner.className = 'shrink-0 px-3 py-2 border-b border-rose-500/35 bg-rose-500/10 dark:bg-rose-950/45 text-rose-950 dark:text-rose-100 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 z-10';
+          bannerDot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+          bannerTitle.textContent = 'SwiftLaTeX Unavailable';
+          bannerReason.textContent = `— ${Security.sanitizeText(Compiler.unavailableReason)}`;
+          bannerHelp.classList.remove('hidden');
+        }
+      },
+
+      async retryEngine() {
+        this.toast('Retrying SwiftLaTeX WebAssembly initialization...', 'info');
+        try {
+          await Compiler.init();
+          this.toast('SwiftLaTeX WASM Ready! Compiling real LaTeX...', 'success');
+          await this.runCompile(false);
+        } catch (_err) {
+          this.toast('SwiftLaTeX still unavailable in this environment; fallback remains active.', 'warning');
+          await this.runCompile(true);
+        }
+      },
+
+      async refreshFileList() {
+        this.files = await VFS.getAllFiles();
+        const root = this.files.find(f => f.isRoot) || this.files[0];
+        if (root) this.rootFilename = root.name;
+
+        const listEl = document.getElementById('file-list');
+        listEl.innerHTML = '';
+
+        for (const file of this.files) {
+          const isSelected = file.name === this.activeFilename;
+          const isRoot = file.name === this.rootFilename;
+          const isDiskLinked = VFS.fileHandles.has(file.name);
+
+          const row = document.createElement('div');
+          row.className = `group flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition ${
+            isSelected
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200'
+          }`;
+
+          const left = document.createElement('div');
+          left.className = 'flex items-center gap-2 min-w-0 flex-1';
+          left.innerHTML = Security.sanitizeHTML(`
+            <span class="font-mono text-xs truncate font-medium">${Security.sanitizeText(file.name)}</span>
+            ${isRoot ? `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${isSelected ? 'bg-white/20 text-white' : 'bg-indigo-500/15 text-indigo-500'}">Root</span>` : ''}
+            ${isDiskLinked ? `<span title="Synced with Local Disk" class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>` : ''}
+          `);
+
+          row.appendChild(left);
+
+          // Delete button (prevent deleting the last remaining file)
+          if (this.files.length > 1) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.title = 'Delete file';
+            delBtn.className = `p-1 rounded-lg opacity-70 hover:opacity-100 transition ${
+              isSelected ? 'hover:bg-white/20 text-white' : 'hover:bg-rose-500/15 text-rose-500'
+            }`;
+            delBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>`;
+            delBtn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              await VFS.deleteFile(file.name);
+              if (this.activeFilename === file.name) {
+                const remaining = await VFS.getAllFiles();
+                this.activeFilename = remaining[0].name;
+              }
+              await this.refreshFileList();
+              await this.loadActiveFileIntoEditor();
+              this.toast(`Deleted ${file.name}`, 'info');
+            });
+            row.appendChild(delBtn);
+          }
+
+          row.addEventListener('click', async () => {
+            this.activeFilename = file.name;
+            await this.refreshFileList();
+            await this.loadActiveFileIntoEditor();
+            if (window.innerWidth < 1024) {
+              this.switchMobileTab('editor');
+            }
+          });
+
+          listEl.appendChild(row);
+        }
+
+        await this.loadActiveFileIntoEditor();
+      },
+
+      async loadActiveFileIntoEditor() {
+        const file = this.files.find(f => f.name === this.activeFilename) || this.files[0];
+        if (!file) return;
+        this.activeFilename = file.name;
+
+        const editor = document.getElementById('latex-editor');
+        if (editor.value !== file.content) {
+          editor.value = file.content;
+        }
+
+        document.getElementById('editor-filename').textContent = file.name;
+        document.getElementById('active-file-subtitle').textContent = `${file.name} • Saved in IndexedDB`;
+
+        const isRoot = file.name === this.rootFilename;
+        document.getElementById('main-entry-tag').classList.toggle('hidden', !isRoot);
+        document.getElementById('btn-set-root').classList.toggle('hidden', isRoot);
+
+        this.updateLineNumbers();
+      },
+
+      updateLineNumbers() {
+        const editor = document.getElementById('latex-editor');
+        const gutter = document.getElementById('line-numbers');
+        const lineCount = editor.value.split('\n').length;
+        let numbers = '';
+        for (let i = 1; i <= lineCount; i++) {
+          numbers += i + '\n';
+        }
+        gutter.textContent = numbers;
+        gutter.scrollTop = editor.scrollTop;
+      },
+
+      updateCursorStatus() {
+        const editor = document.getElementById('latex-editor');
+        const textBefore = editor.value.substring(0, editor.selectionStart);
+        const lines = textBefore.split('\n');
+        const ln = lines.length;
+        const col = lines[lines.length - 1].length + 1;
+        document.getElementById('cursor-pos').textContent = `Ln ${ln}, Col ${col}`;
+      },
+
+      switchMobileTab(tabName) {
+        this.activeMobileTab = tabName;
+        const isDesktop = window.innerWidth >= 1024;
+
+        const panes = {
+          files: document.getElementById('pane-files'),
+          editor: document.getElementById('pane-editor'),
+          preview: document.getElementById('pane-preview'),
+          logs: document.getElementById('pane-logs')
+        };
+
+        if (!isDesktop) {
+          Object.entries(panes).forEach(([key, el]) => {
+            if (key === tabName) {
+              el.classList.remove('hidden');
+              el.classList.add('flex');
+            } else {
+              el.classList.add('hidden');
+              el.classList.remove('flex');
+            }
+          });
+        } else {
+          // Desktop shows Files, Editor, and Preview side-by-side
+          panes.files.classList.remove('hidden');
+          panes.files.classList.add('flex');
+          panes.editor.classList.remove('hidden');
+          panes.editor.classList.add('flex');
+          panes.preview.classList.remove('hidden');
+          panes.preview.classList.add('flex');
+          panes.logs.classList.add('hidden');
+        }
+
+        // Update mobile bottom tab bar styles
+        document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+          const isTarget = btn.dataset.tab === tabName;
+          btn.className = `mobile-nav-btn flex flex-col items-center justify-center gap-1 relative ${
+            isTarget
+              ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+              : 'text-slate-500 dark:text-slate-400'
+          }`;
+        });
+
+        if (tabName === 'logs') {
+          document.getElementById('mobile-log-badge').classList.add('hidden');
+        }
+      },
+
+      async runCompile(isSilentAuto = false) {
+        const btnCompile = document.getElementById('btn-compile');
+        const playIcon = document.getElementById('compile-play-icon');
+        const spinIcon = document.getElementById('compile-spin-icon');
+        const btnText = document.getElementById('compile-btn-text');
+        const overlay = document.getElementById('compiling-overlay');
+
+        // Switch to Preview tab on mobile when user taps Compile so they see the spinner & PDF
+        if (!isSilentAuto && window.innerWidth < 1024) {
+          this.switchMobileTab('preview');
+        }
+
+        // Show Spinner UI
+        btnCompile.disabled = true;
+        playIcon.classList.add('hidden');
+        spinIcon.classList.remove('hidden');
+        btnText.textContent = 'Compiling...';
+        overlay.classList.remove('hidden');
+
+        try {
+          // Ensure latest editor text is persisted in IndexedDB
+          const editor = document.getElementById('latex-editor');
+          const currentFile = this.files.find(f => f.name === this.activeFilename);
+          if (currentFile) {
+            currentFile.content = editor.value;
+            await VFS.saveFile(currentFile);
+          }
+
+          const allFiles = await VFS.getAllFiles();
+          const result = await Compiler.compileProject(allFiles, this.rootFilename, this.previewMode);
+
+          this.setLogs(result.log, !result.success || result.isFallback);
+
+          const container = document.getElementById('pdf-viewer-container');
+          if (result.isSourceMode) {
+            container.innerHTML = '';
+            const pre = document.createElement('pre');
+            pre.className = 'w-full max-w-2xl rounded-xl bg-slate-950 text-slate-100 p-4 font-mono text-xs overflow-auto border border-slate-800 select-text whitespace-pre-wrap';
+            pre.textContent = Security.sanitizeText(result.sourceText || '');
+            container.appendChild(pre);
+            document.getElementById('pdf-page-info').textContent = 'Source View';
+          } else if (result.pdf) {
+            await PDFViewer.renderPDF(result.pdf);
+          }
+
+          if (!isSilentAuto) {
+            if (result.success && !result.isFallback) {
+              this.toast('Compiled real LaTeX PDF via SwiftLaTeX!', 'success');
+            } else if (result.success && result.isFallback) {
+              this.toast('SwiftLaTeX unavailable — showing fallback preview.', 'warning');
+            } else {
+              this.toast('Compiled with errors — check Logs.', 'warning');
+              document.getElementById('mobile-log-badge').classList.remove('hidden');
+            }
+          }
+        } catch (err) {
+          const safeErr = Security.sanitizeText(err.message || 'Unknown compilation error');
+          this.setLogs(`[Fatal Error] ${safeErr}`, true);
+          this.toast('Compilation failed: ' + safeErr, 'error');
+        } finally {
+          // Hide Spinner UI
+          btnCompile.disabled = false;
+          playIcon.classList.remove('hidden');
+          spinIcon.classList.add('hidden');
+          btnText.textContent = 'Compile';
+          overlay.classList.add('hidden');
+        }
+      },
+
+      setLogs(rawLog, isError = false) {
+        const sanitized = Security.sanitizeText(rawLog);
+        document.getElementById('desktop-log-output').textContent = sanitized;
+        document.getElementById('mobile-log-output').textContent = sanitized;
+
+        const dot = document.getElementById('log-status-dot');
+        dot.className = `w-2 h-2 rounded-full ${isError ? 'bg-rose-500' : 'bg-emerald-500'}`;
+      },
+
+      appendLog(line) {
+        const sanitized = Security.sanitizeText(line);
+        const dEl = document.getElementById('desktop-log-output');
+        const mEl = document.getElementById('mobile-log-output');
+        dEl.textContent += '\n' + sanitized;
+        mEl.textContent += '\n' + sanitized;
+      },
+
+      toast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const toastEl = document.createElement('div');
+
+        const palette = {
+          success: 'bg-emerald-600 text-white border-emerald-500',
+          warning: 'bg-amber-600 text-white border-amber-500',
+          error: 'bg-rose-600 text-white border-rose-500',
+          info: 'bg-slate-800 text-white border-slate-700'
+        };
+
+        toastEl.className = `px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium flex items-center justify-between transition-all duration-300 ${palette[type] || palette.info}`;
+        toastEl.innerHTML = Security.sanitizeHTML(`<span>${Security.sanitizeText(message)}</span>`);
+
+        container.appendChild(toastEl);
+        setTimeout(() => {
+          toastEl.style.opacity = '0';
+          toastEl.style.transform = 'translateY(-6px)';
+          setTimeout(() => toastEl.remove(), 300);
+        }, 3000);
+      },
+
+      promptNewFileModal() {
+        const modal = document.getElementById('custom-modal');
+        const input = document.getElementById('modal-input');
+        input.value = '';
+        modal.classList.remove('hidden');
+        setTimeout(() => input.focus(), 50);
+      },
+
+      bindEvents() {
+        // Theme toggle
+        document.getElementById('btn-theme').addEventListener('click', () => {
+          document.documentElement.classList.toggle('dark');
+        });
+
+        // Compile button
+        document.getElementById('btn-compile').addEventListener('click', () => {
+          this.runCompile(false);
+        });
+
+        // Keyboard shortcut Ctrl/Cmd + Enter or Ctrl/Cmd + S to compile
+        window.addEventListener('keydown', (e) => {
+          if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) {
+            e.preventDefault();
+            this.runCompile(false);
+          }
+        });
+
+        // Mobile bottom navigation
+        document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.switchMobileTab(btn.dataset.tab);
+          });
+        });
+
+        // Responsive window resize handler
+        window.addEventListener('resize', () => {
+          this.switchMobileTab(this.activeMobileTab);
+        });
+
+        // Editor input, auto-save to IndexedDB, and line number sync
+        const editor = document.getElementById('latex-editor');
+        editor.addEventListener('input', () => {
+          this.updateLineNumbers();
+          this.updateCursorStatus();
+          document.getElementById('active-file-subtitle').textContent = `${this.activeFilename} • Saving...`;
+
+          clearTimeout(this.saveTimeout);
+          this.saveTimeout = setTimeout(async () => {
+            const file = this.files.find(f => f.name === this.activeFilename);
+            if (file) {
+              file.content = editor.value;
+              await VFS.saveFile(file);
+              document.getElementById('active-file-subtitle').textContent = `${this.activeFilename} • Saved in IndexedDB`;
+            }
+          }, 350);
+        });
+
+        editor.addEventListener('scroll', () => {
+          document.getElementById('line-numbers').scrollTop = editor.scrollTop;
+        });
+
+        editor.addEventListener('click', () => this.updateCursorStatus());
+        editor.addEventListener('keyup', () => this.updateCursorStatus());
+
+        // Mobile quick-insert LaTeX symbol keys
+        document.querySelectorAll('.latex-key').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const snippet = btn.dataset.snippet || '';
+            const offset = parseInt(btn.dataset.offset || '0', 10);
+            const start = editor.selectionStart;
+            const end = editor.selectionEnd;
+            const val = editor.value;
+
+            editor.value = val.substring(0, start) + snippet + val.substring(end);
+            const newPos = start + snippet.length + offset;
+            editor.focus();
+            editor.setSelectionRange(newPos, newPos);
+            editor.dispatchEvent(new Event('input'));
+          });
+        });
+
+        // Set current file as root document
+        document.getElementById('btn-set-root').addEventListener('click', async () => {
+          await VFS.setRootFile(this.activeFilename);
+          await this.refreshFileList();
+          this.toast(`Set ${this.activeFilename} as root document.`, 'success');
+        });
+
+        // New file modal controls
+        document.getElementById('btn-new-file').addEventListener('click', () => {
+          this.promptNewFileModal();
+        });
+
+        document.getElementById('modal-cancel').addEventListener('click', () => {
+          document.getElementById('custom-modal').classList.add('hidden');
+        });
+
+        document.getElementById('modal-confirm').addEventListener('click', async () => {
+          const raw = document.getElementById('modal-input').value;
+          if (!raw.trim()) return;
+          let safeName = Security.sanitizeFilename(raw);
+          if (!/\.[a-zA-Z0-9]+$/.test(safeName)) {
+            safeName += '.tex';
+          }
+          await VFS.saveFile({
+            name: safeName,
+            content: `% ${safeName}\n`,
+            isRoot: false
+          });
+          this.activeFilename = safeName;
+          document.getElementById('custom-modal').classList.add('hidden');
+          await this.refreshFileList();
+          this.toast(`Created ${safeName}`, 'success');
+        });
+
+        // File System Access API buttons
+        document.getElementById('btn-open-local').addEventListener('click', async () => {
+          await VFS.openFromDisk(async (importedName) => {
+            this.activeFilename = importedName;
+            await this.refreshFileList();
+            this.toast(`Loaded ${importedName}`, 'success');
+          });
+        });
+
+        document.getElementById('btn-save-local').addEventListener('click', async () => {
+          const current = this.files.find(f => f.name === this.activeFilename);
+        // PDF Zoom, Page Navigation & Download controls
+        document.getElementById('btn-prev-page').addEventListener('click', () => {
+          PDFViewer.scrollToPage(PDFViewer.currentPage - 1);
+        });
+        document.getElementById('btn-next-page').addEventListener('click', () => {
+          PDFViewer.scrollToPage(PDFViewer.currentPage + 1);
+        });
+        document.getElementById('pdf-viewer-container').addEventListener('scroll', (e) => {
+          const container = e.target;
+          const wrappers = container.querySelectorAll('[data-pdf-page]');
+          if (!wrappers.length) return;
+          let closestPage = 1;
+          let minOffset = Infinity;
+          wrappers.forEach(w => {
+            const dist = Math.abs(w.offsetTop - container.scrollTop - 24);
+            if (dist < minOffset) {
+              minOffset = dist;
+              closestPage = parseInt(w.dataset.pdfPage, 10);
+            }
+          });
+          if (closestPage !== PDFViewer.currentPage) {
+            PDFViewer.currentPage = closestPage;
+            PDFViewer.updatePageControls();
+        // Retry engine buttons (header, banner, and boot gate)
+        document.getElementById('btn-retry-engine').addEventListener('click', () => this.retryEngine());
+        document.getElementById('btn-banner-retry').addEventListener('click', () => this.retryEngine());
+        document.getElementById('btn-retry-boot').addEventListener('click', () => this.retryEngine());
+
+        // Toggle between Fallback PDF and Raw LaTeX Source preview when in fallback mode
+        document.getElementById('btn-preview-mode').addEventListener('click', async () => {
+          this.previewMode = this.previewMode === 'pdf' ? 'source' : 'pdf';
+          document.getElementById('preview-mode-label').textContent =
+            this.previewMode === 'pdf' ? 'Fallback PDF' : 'Raw .tex Source';
+          await this.runCompile(true);
+        });
+
+        // Desktop logs toggle & clear buttons
+        document.getElementById('btn-toggle-desktop-logs').addEventListener('click', () => {
+          const drawer = document.getElementById('desktop-logs-drawer');
+          drawer.classList.toggle('hidden');
+          drawer.classList.toggle('flex');
+        });
+
+        document.getElementById('btn-clear-logs-desktop').addEventListener('click', () => this.setLogs('Cleared.'));
+        document.getElementById('btn-clear-logs-mobile').addEventListener('click', () => this.setLogs('Cleared.'));
+      }
+    };
+
+    // Boot application on window load
+    window.addEventListener('DOMContentLoaded', () => {
+      UI.init();
+    });
+  </script>
+</body>
+</html>
